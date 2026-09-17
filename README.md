@@ -149,6 +149,15 @@ Each instance owns one strap, so a second one is a second process with its own
 every measurement carries `source`, and rowing-stream-processor namespaces the
 readings per strap (`hr_polar_h10_bpm`, `rr_charge_6`, ...).
 
+The label follows the strap, not the config: it stays `HR_SOURCE` while the
+connected device is that strap — including after a `/connect?mac=`, where the
+device reports its full name (`Polar H10 D812C321`) and the configured target
+name is cleared — and becomes the device's own slug as soon as a DIFFERENT strap
+is held, so one strap's beats are never filed under the other's name. The one
+exception is an explicit `/connect?name=`: that makes the new strap the
+configured target, so it inherits this gateway's label. Point a gateway at
+another strap by MAC, or give it its own `HR_SOURCE`.
+
 One caveat — `rr_intervals`, the HRV series the processor actually consumes, can
 only have one owner. Set `HR_PRIMARY_SOURCE` on the processor to name it; a strap
 that reports no RR intervals never writes the key regardless, so a Fitbit

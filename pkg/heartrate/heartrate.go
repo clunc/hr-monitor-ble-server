@@ -391,6 +391,13 @@ func (hrm *HeartRateMonitor) setErr(msg string) {
 // "polar-h10-d812c321" and breaking every consumer keyed on it. It is dropped in
 // favour of the device's own name the moment the two disagree, which is exactly
 // the retargeting case that mislabelled one strap's beats as the other's.
+//
+// Truth is judged against the configured NAME and, when a /connect?mac= has
+// blanked that (picking a device by address replaces the name selector), against
+// the configured source itself: "Polar H10 D812C321" slugs to a name the label
+// "polar-h10" prefixes, so it is the same strap. A different strap cannot
+// sneak through — a Charge 6 slugs to "charge-6-…", which "polar-h10" does not
+// prefix, so it still takes its own name.
 func (hrm *HeartRateMonitor) sourceLabelLocked() string {
 	if hrm.deviceName == "" {
 		return hrm.source
@@ -399,10 +406,21 @@ func (hrm *HeartRateMonitor) sourceLabelLocked() string {
 	if target != "" && strings.Contains(strings.ToLower(hrm.deviceName), strings.ToLower(target)) {
 		return hrm.source
 	}
-	if l := slugify(hrm.deviceName); l != "" {
-		return l
+	label := slugify(hrm.deviceName)
+	if target == "" && hrm.source != "" && isSlugPrefix(hrm.source, label) {
+		return hrm.source
+	}
+	if label != "" {
+		return label
 	}
 	return hrm.source
+}
+
+// isSlugPrefix reports whether label names the same device as slug, i.e. slug is
+// the label plus a device-id suffix ("polar-h10" vs "polar-h10-d812c321"). The
+// segment boundary matters: without it "polar-h1" would claim "polar-h10".
+func isSlugPrefix(label, slug string) bool {
+	return slug == label || strings.HasPrefix(slug, label+"-")
 }
 
 func (hrm *HeartRateMonitor) currentAddr() string {

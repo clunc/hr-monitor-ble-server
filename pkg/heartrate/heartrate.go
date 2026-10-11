@@ -316,7 +316,7 @@ func (hrm *HeartRateMonitor) Status() Status {
 	if !hrm.lastHRAt.IsZero() {
 		st.LastHRAge = time.Since(hrm.lastHRAt).Seconds()
 	}
-	if !hrm.connectedAt.IsZero() {
+	if hrm.state == Subscribed && !hrm.connectedAt.IsZero() {
 		st.Connected = time.Since(hrm.connectedAt).Seconds()
 	}
 	return st
@@ -680,7 +680,7 @@ func (hrm *HeartRateMonitor) scanAndConnect() (*bluetooth.Device, error) {
 		ch := make(chan bluetooth.ScanResult, 1)
 		scanDone := make(chan error, 1)
 		go func() {
-			scanDone <- adapter.Scan(func(adapter *bluetooth.Adapter, result bluetooth.ScanResult) {
+			scanDone <- scanWithCleanup(adapter, hrm.adapterID, func(adapter *bluetooth.Adapter, result bluetooth.ScanResult) {
 				// Record every hit, not just matches, so the UI can offer a
 				// device list when the configured name doesn't show up.
 				hrm.mu.Lock()
@@ -711,7 +711,7 @@ func (hrm *HeartRateMonitor) scanAndConnect() (*bluetooth.Device, error) {
 			found = true
 		case err := <-scanDone:
 			if err != nil && strings.Contains(err.Error(), "already in progress") {
-				log.Warnf("BLE adapter busy, retrying... (%d/4)", attempt+1)
+				log.Warnf("BLE adapter busy, retrying... (%d/4): %v", attempt+1, err)
 				continue
 			}
 			if err != nil {

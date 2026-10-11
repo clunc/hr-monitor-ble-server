@@ -1,6 +1,9 @@
 package heartrate
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // The label a gateway stamps on its beats is a contract key: consumers look up
 // `hr_polar_h10_bpm`, so a label that drifts to `polar-h10-d812c321` makes the
@@ -40,5 +43,17 @@ func TestSourceLabel(t *testing.T) {
 				t.Errorf("SourceLabel() = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestConnectedDurationRequiresLiveSubscription(t *testing.T) {
+	hrm := NewHeartRateMonitor(Config{})
+	hrm.connectedAt = time.Now().Add(-24 * time.Hour)
+	if got := hrm.Status(); got.Link != "idle" || got.Connected != 0 {
+		t.Fatalf("idle gateway reports an active link: %+v", got)
+	}
+	hrm.state, hrm.gotData = Subscribed, true
+	if got := hrm.Status(); got.Link != "connected" || got.Connected < 24*time.Hour.Seconds() {
+		t.Fatalf("live link lost its duration: %+v", got)
 	}
 }

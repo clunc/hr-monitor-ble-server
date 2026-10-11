@@ -14,6 +14,13 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Test discovery cleanup and gateway
+        run: |
+          command -v dbus-daemon || { sudo apt-get update && sudo apt-get install -y dbus-daemon; }
+          go test -race ./...
 
       # GITHUB_TOKEN, not a PAT: the previous GHCR_TOKEN secret expired and every
       # build failed at login with "denied", before anything was even built.

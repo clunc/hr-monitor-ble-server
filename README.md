@@ -129,6 +129,18 @@ own (`pkg/heartrate/pairing.go`, `NoInputNoOutput` / Just Works).
 
 ## Diagnostics
 
+On Linux, run `go test -race ./...` with `dbus-daemon` installed. Discovery
+regressions use a private D-Bus and simulated BlueZ service; they never access
+host Bluetooth hardware. Coverage includes a leaked discovery session, an
+unexpected scan stop, a successful retry, and another client's session staying
+active throughout cleanup.
+
+The gateway releases its BlueZ discovery session after every completed scan,
+including failures, using the same D-Bus connection as the scanner. It also
+clears the discovery filter with an empty dictionary. This prevents repeated
+`InProgress` failures from requiring a gateway restart. Busy retries log the
+underlying error; "target not seen yet" does not imply the strap is switched off.
+
 `cmd/gattprobe` connects and subscribes to `0x2A37` straight over BlueZ D-Bus —
 no tinygo, no bluetoothctl — and prints the characteristic flags plus raw beats.
 Use it when the gateway misbehaves to find out whether the fault is the client or

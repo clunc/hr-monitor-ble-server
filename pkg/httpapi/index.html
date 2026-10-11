@@ -143,7 +143,7 @@
       if (r.error) meta.push(`<span class="warn-txt">${r.error}</span>`);
     }
     if (r.link === 'scanning' && r.local) {
-      meta.push(r.target_last_seen_s != null ? `target seen ${fmtAge(r.target_last_seen_s)}` : 'target not broadcasting');
+      meta.push(r.target_last_seen_s != null ? `target seen ${fmtAge(r.target_last_seen_s)}` : 'target not seen yet');
     }
     const live = r.link !== 'idle' && r.link !== 'unreachable';
     const dead = r.link === 'unreachable';

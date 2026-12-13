@@ -366,13 +366,25 @@ func (hrm *HeartRateMonitor) ensureAdapter() *bluetooth.Adapter {
 // range mid-handshake the underlying call never returns, which wedges the whole
 // attempt — and the connect deadline only runs *between* attempts, so nothing
 // else would ever notice.
-func (hrm *HeartRateMonitor) subscribeWithTimeout(c bluetooth.DeviceCharacteristic) error {
+//
+// c must be the same *DeviceCharacteristic that is later stored in activeChar:
+// tinygo keeps the subscription's D-Bus channel and match rule inside the
+// struct, so EnableNotifications(nil) on a copy releases nothing.
+func (hrm *HeartRateMonitor) subscribeWithTimeout(c *bluetooth.DeviceCharacteristic) error {
 	done := make(chan error, 1)
 	go func() { done <- hrm.subscribeHeartRateData(c) }()
 	select {
 	case err := <-done:
 		return err
 	case <-time.After(envDuration("HR_SUBSCRIBE_TIMEOUT_SECONDS", 25*time.Second)):
+		// Nobody will own a subscription that completes after we give up, so
+		// release it when the stuck call finally returns. A failed one was
+		// already rolled back in subscribeHeartRateData.
+		go func() {
+			if err := <-done; err == nil {
+				_ = c.EnableNotifications(nil)
+			}
+		}()
 		return errors.New("subscribe timed out (device gone?)")
 	}
 }
@@ -581,7 +593,7 @@ func (hrm *HeartRateMonitor) run() {
 	}
 	hrm.mu.Unlock()
 
-	if err := hrm.subscribeWithTimeout(characteristics[0]); err != nil {
+	if err := hrm.subscribeWithTimeout(&characteristics[0]); err != nil {
 		if !needsPairing(err) {
 			log.Errorf("Failed to subscribe to heart rate data: %v", err)
 			hrm.setErr(err.Error())
@@ -601,7 +613,7 @@ func (hrm *HeartRateMonitor) run() {
 			disconnect()
 			return
 		}
-		if err := hrm.subscribeWithTimeout(characteristics[0]); err != nil {
+		if err := hrm.subscribeWithTimeout(&characteristics[0]); err != nil {
 			log.Errorf("Failed to subscribe after pairing: %v", err)
 			hrm.setErr("subscribe after pairing: " + err.Error())
 			disconnect()
@@ -870,7 +882,7 @@ func (hrm *HeartRateMonitor) discoverCharacteristics(service bluetooth.DeviceSer
 }
 
 // subscribeHeartRateData enables notifications and watches for data timeouts.
-func (hrm *HeartRateMonitor) subscribeHeartRateData(characteristic bluetooth.DeviceCharacteristic) error {
+func (hrm *HeartRateMonitor) subscribeHeartRateData(characteristic *bluetooth.DeviceCharacteristic) error {
 	gen := atomic.AddUint32(&hrm.subscriptionGen, 1)
 
 	hrm.mu.Lock()
@@ -1060,6 +1072,10 @@ func (hrm *HeartRateMonitor) subscribeHeartRateData(characteristic bluetooth.Dev
 		}
 	})
 	if err != nil {
+		// tinygo registered a D-Bus signal channel and a PropertiesChanged
+		// match rule before StartNotify failed, and starts no reader for it.
+		// Left in place, godbus parks one goroutine per signal forever.
+		_ = characteristic.EnableNotifications(nil)
 		return wrapError(err, "enable notifications")
 	}
 	// Arm the staleness watchdog only now. Started before this point it races
